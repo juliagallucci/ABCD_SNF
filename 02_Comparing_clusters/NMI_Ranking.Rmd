@@ -802,3 +802,82 @@ ggplot(feature_with_blanks, aes(x = Feature, fill = Category)) +
   )
 
 ```
+```{r}
+assign_modality <- function(df) {
+  df %>%
+    mutate(
+      Modality = case_when(
+        Feature %in% cog_tests ~ "Cognition",
+        Feature %in% env_tests ~ "Environment",
+        grepl("smri_thick", Feature) ~ "Cortical Thickness",
+        grepl("smri_vol", Feature) ~ "Subcortical Volume",
+        grepl("smri_area", Feature) ~ "Surface Area",
+        grepl("rsfmri_", Feature) ~ "Functional Connectivity",
+        TRUE ~ "Unclassified"
+      )
+    )
+}
+
+combined_nmi <- bind_rows(
+  assign_modality(split1_nmi) %>%
+    mutate(Sample = "Discovery"),
+  assign_modality(split2_nmi) %>%
+    mutate(Sample = "Replication")
+)
+
+# Verify that all features are correctly classified
+table(combined_nmi$Modality, combined_nmi$Sample)
+
+```
+
+```{r}
+modality_summary <- combined_nmi %>%
+  group_by(Sample, Modality) %>%
+  summarise(
+    N_Features = n(),
+    Total_NMI = sum(NMI),
+    Mean_NMI = mean(NMI),
+    Median_NMI = median(NMI),
+    SD_NMI = sd(NMI),
+    Mean_Rank = mean(Rank),
+    .groups = "drop"
+  ) %>%
+  group_by(Sample) %>%
+  mutate(
+    Feature_Percentage = 100 * N_Features / sum(N_Features),
+    Cumulative_NMI_Percentage = 100 * Total_NMI / sum(Total_NMI),
+    Normalized_Mean_NMI = 100 * Mean_NMI / sum(Mean_NMI),
+    NMI_Enrichment = Cumulative_NMI_Percentage / Feature_Percentage
+  ) %>%
+  ungroup() %>%
+  arrange(Sample, desc(Mean_NMI))
+
+modality_summary
+
+ggplot(modality_summary,
+       aes(x = reorder(Modality, Normalized_Mean_NMI),
+           y = Normalized_Mean_NMI,
+           fill = Sample)) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  coord_flip() +
+  scale_fill_manual(
+    values = c(
+      "Discovery" = "#A63603",
+      "Replication" = "#FDAE6B"
+    )
+  ) +
+  labs(
+    x = NULL,
+    y = "Relative Mean NMI (%)",
+    fill = NULL
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "top",
+    axis.text = element_text(size = 11),
+    axis.title = element_text(size = 12)
+  )
+```
